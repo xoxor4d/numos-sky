@@ -82,6 +82,10 @@ struct LocalLight {
   bool    hasNearFade = false;
   float   nearFadeStart = 0.0f;
   float   nearFadeEnd = 0.0f;
+  // Optional anisotropy of the height fog's scattering of this light's glow, -0.95 to 0.95. A light without one
+  // takes rtx.atmosphere.fogAnisotropy.
+  bool    hasFogAnisotropy = false;
+  float   fogAnisotropy = 0.0f;
 };
 
 // Where a magnifier lens sits in one frame (Lens). Render space, world units.

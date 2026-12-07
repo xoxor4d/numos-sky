@@ -49,6 +49,11 @@ struct AerialPerspectiveLight {
   float nearFadeSampling;
   float nearFadeTaps;
   float nearFadeStretch;
+  // The height fog's anisotropy for this light's glow: the light's own, else rtx.atmosphere.fogAnisotropy.
+  float fogAnisotropy;
+  float padLight1;
+  float padLight2;
+  float padLight3;
 };
 
 // Tile size of the light cull grid, in froxels, on both screen axes. Eight is the lighting pass's

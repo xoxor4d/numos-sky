@@ -2153,6 +2153,7 @@ void Renderer::Impl::buildAerialPerspectiveLights(PassRecorder& rec) {
     entry.nearFadeSampling = static_cast<float>(std::clamp(m_settings.aerialPerspectiveLocalLightNearFadeSampling, 0, 3));
     entry.nearFadeTaps = static_cast<float>(std::clamp(m_settings.aerialPerspectiveLocalLightNearFadeTaps, 1, 32));
     entry.nearFadeStretch = std::clamp(m_settings.aerialPerspectiveLocalLightNearFadeStretch, 0.05f, 10.0f);
+    entry.fogAnisotropy = std::clamp(sceneLight->hasFogAnisotropy ? sceneLight->fogAnisotropy : m_settings.fogAnisotropy, -0.95f, 0.95f);
     entry.radiance = { radiance.x, radiance.y, radiance.z };
     entry.equivalentRadius = equivalentRadius;
     if (shaping != nullptr && shaping->shaped) {

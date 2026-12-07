@@ -247,14 +247,19 @@ struct ApPhase {
 };
 
 // cosTheta between the view ray (pointing away from the camera) and the direction TO the light.
-ApPhase apPhase(float cosTheta, AtmosphereArgs args) {
+// fogAnisotropy: the height fog's, which a local light may have its own of.
+ApPhase apPhase(float cosTheta, float fogAnisotropy, AtmosphereArgs args) {
   ApPhase p;
   p.rayleigh = rayleighPhase(cosTheta);
   // Capped anisotropy, both fields: the air in front of a surface hiding the sun sits in that
   // surface's shadow, which is exactly where an uncapped forward lobe would be brightest.
   p.mie = hgPhase(cosTheta, min(args.mieAnisotropy, args.aerialPerspectiveMieAnisotropyMax));
-  p.fog = hgPhase(cosTheta, args.fogAnisotropy);
+  p.fog = hgPhase(cosTheta, fogAnisotropy);
   return p;
+}
+
+ApPhase apPhase(float cosTheta, AtmosphereArgs args) {
+  return apPhase(cosTheta, args.fogAnisotropy, args);
 }
 
 // ============================================================================

@@ -460,6 +460,10 @@ map covering ~100 km) would drop in here unchanged.
   as an outer edge; `...LocalLightWindow` fades the glow out there. The local-light shadow ray ends at the start, so nothing inside it, such as a lamp
   housing, shadows the glow, as a projector's near plane keeps its housing out of its shadow map. The
   CPU skips a light whose start lies beyond its reach.
+* **Fog anisotropy.** `LocalLight::fogAnisotropy` (with `hasFogAnisotropy`, -0.95 to 0.95) replaces
+  `rtx.atmosphere.fogAnisotropy` in the height fog's phase for that light's glow, in the lighting pass and the
+  per-pixel glow alike (`aerialPerspectiveLightRadiance`). The sun's and the other lights' are unchanged. A
+  higher value gathers a lamp's glow around the lamp as seen from the camera; a lower one spreads it.
 * **Host injection.** With `FrameInputs::hostLocalLightInjection`, NUMOS publishes
   `FrameOutputs::aerialPerspectiveLightInjection`, a 3D RGBA16F texture laid out exactly like the
   froxel grid. The host writes, at any point in frame N, the phase-weighted incident local-light

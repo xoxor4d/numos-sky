@@ -126,7 +126,7 @@ vec3 aerialPerspectiveLightRadiance(AerialPerspectiveLight light, vec3 worldPosi
   const float sinThetaSq = saturate(radius * radius / max(distanceSq, radius * radius));
   const float solidAngle = 2.0f * kPi * (1.0f - sqrt(max(0.0f, 1.0f - sinThetaSq)));
 
-  const ApPhase phase = apPhase(dot(viewDirWorld, directionToLight), args);
+  const ApPhase phase = apPhase(dot(viewDirWorld, directionToLight), light.fogAnisotropy, args);
   const float phaseWeight = phaseMix.rayleigh * phase.rayleigh + phaseMix.mie * phase.mie + phaseMix.fog * phase.fog;
 
   return light.radiance * (solidAngle * shaping * window * nearFade * phaseWeight);
