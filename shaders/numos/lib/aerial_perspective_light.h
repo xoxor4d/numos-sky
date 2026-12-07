@@ -38,7 +38,17 @@ struct AerialPerspectiveLight {
   float shapingLayer;
 
   vec3 shapingTangent;     // normalized, perpendicular to coneAxis; unused without a layer
-  float padLight2;
+  // Near fade, world units: no in-scatter within nearFadeStart of the light, full from nearFadeEnd on,
+  // a hard cut where the two are equal. Both are 0 for none. Local-light shadow rays end at nearFadeStart.
+  float nearFadeStart;
+
+  float nearFadeEnd;
+  // How the per-pixel glow samples a light with a near fade (aerialPerspectiveLocalLightNearFadeSampling and the
+  // two settings after it, the same for every light): the method, the taps on either side of the light, and the
+  // stretch of the closest approach the equiangular taps are spaced around, as a share of nearFadeEnd.
+  float nearFadeSampling;
+  float nearFadeTaps;
+  float nearFadeStretch;
 };
 
 // Tile size of the light cull grid, in froxels, on both screen axes. Eight is the lighting pass's

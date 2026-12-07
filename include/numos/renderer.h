@@ -76,6 +76,12 @@ struct LocalLight {
   // tan(cone half-angle), onto [-1, 1] (uv = 0.5 + 0.5 x). Only for shaped lights.
   int32_t shapingLayer = -1;
   Vector3 shapingTangent;
+  // Optional near fade of the glow, in world units: none within nearFadeStart of the light, full from
+  // nearFadeEnd on, a hard cut where the two are equal. A light without one takes
+  // rtx.atmosphere.aerialPerspectiveLocalLightNearFadeMeters.
+  bool    hasNearFade = false;
+  float   nearFadeStart = 0.0f;
+  float   nearFadeEnd = 0.0f;
 };
 
 // Where a magnifier lens sits in one frame (Lens). Render space, world units.

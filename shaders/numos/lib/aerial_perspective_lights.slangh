@@ -55,6 +55,14 @@ float aerialPerspectiveLightShaping(AerialPerspectiveLight light, vec3 lightToPo
   return lerp(softened, 1.0f, focused * softened);
 }
 
+// Fraction of this light's in-scatter that its near fade leaves at `distance` from the light.
+float aerialPerspectiveLightNearFade(AerialPerspectiveLight light, float distance) {
+  if (light.nearFadeEnd > light.nearFadeStart) {
+    return smoothstep(light.nearFadeStart, light.nearFadeEnd, distance);
+  }
+  return distance >= light.nearFadeEnd ? 1.0f : 0.0f;
+}
+
 // Phase weights of the medium's components at a point, normalized by its total scattering
 // coefficient. The froxel grid stores local-light in-scatter per unit scattering coefficient, so the
 // phase it is weighted with must be the mixture the integration's sigma_s multiplies back in.
@@ -96,6 +104,11 @@ vec3 aerialPerspectiveLightRadiance(AerialPerspectiveLight light, vec3 worldPosi
   const float distance = sqrt(max(distanceSq, 1e-12f));
   const vec3 directionToLight = toLight / distance;
 
+  const float nearFade = aerialPerspectiveLightNearFade(light, distance);
+  if (nearFade <= 0.0f) {
+    return vec3(0.0f);
+  }
+
   // Optional range window, (1 - (d/R)^2)^2: a game light's sphere has no range of its own, so its
   // glow would otherwise run on as 1/d^2 and stop dead at the cull radius.
   float window = 1.0f;
@@ -116,7 +129,7 @@ vec3 aerialPerspectiveLightRadiance(AerialPerspectiveLight light, vec3 worldPosi
   const ApPhase phase = apPhase(dot(viewDirWorld, directionToLight), args);
   const float phaseWeight = phaseMix.rayleigh * phase.rayleigh + phaseMix.mie * phase.mie + phaseMix.fog * phase.fog;
 
-  return light.radiance * (solidAngle * shaping * window * phaseWeight);
+  return light.radiance * (solidAngle * shaping * window * nearFade * phaseWeight);
 }
 
 // Single-scattered local-light radiance reaching the camera along one pixel's ray, between view-ray
@@ -130,7 +143,133 @@ vec3 aerialPerspectiveLightRadiance(AerialPerspectiveLight light, vec3 worldPosi
 // local-light visibility (the only low-frequency, grid-resolution input). Midpoint taps, not
 // jittered ones: the theta integrand is smooth enough that fixed taps show no banding, and a
 // per-pixel jitter only added noise.
+//
+// A light's near fade takes the 1/d^2 peak away. Taps spaced around the ray's own closest approach then
+// crowd where the fade cuts the glow out, and a ray that passes the light closely loses it all. A light
+// with a fade is sampled by apLocalLightAirlightFaded instead (docs/aerial-perspective-v2.md, 4.6).
 static const uint kApAirlightTaps = 8u;
+static const uint kApAirlightOuterTaps = 2u;
+static const uint kApAirlightRampTaps = 3u;
+
+// Values of AerialPerspectiveLight::nearFadeSampling (rtx.atmosphere.aerialPerspectiveLocalLightNearFadeSampling).
+static const uint kApNearFadeStretched = 0u;
+static const uint kApNearFadeStretchedUnsplit = 1u;
+static const uint kApNearFadeInside = 2u;
+static const uint kApNearFadeClosest = 3u;
+
+// One tap of a light's single scatter at view-ray distance t, standing for lengthWorld of the ray.
+vec3 apLocalLightAirlightTap(AerialPerspectiveLight light, Texture3D<float4> froxelAux, SamplerState volumeSampler,
+                             AtmosphereArgs args, vec2 screenUv, vec3 dirWorld, vec3 dirYUp, float forwardPerDistance,
+                             float endWorld, float t, float lengthWorld) {
+  const vec3 p = args.cameraPosition + dirWorld * t;
+  const ApMediumSample m = apSampleMedium(p, args);
+  const vec3 radiance = aerialPerspectiveLightRadiance(light, p, dirWorld, apPhaseMixAt(m), args);
+  if (all(radiance == vec3(0.0f))) {
+    return vec3(0.0f);
+  }
+  // Not past the slice holding the pixel's surface (endWorld): the froxel behind it describes
+  // other rays' air, moved in front of their own surfaces.
+  const float visibility = froxelAux.SampleLevel(volumeSampler,
+    vec3(screenUv, apFroxelSliceCoordBefore(t * forwardPerDistance, endWorld * forwardPerDistance, args)), 0).b;
+  return radiance * (m.atmosphere.scattering + m.fogScattering) * apNearTransmittance(dirYUp, t, args)
+       * (visibility * numosWorldToAirKm(lengthWorld, args));
+}
+
+// One light's equiangular sum over the view-ray distances [a, b], in `taps` midpoint taps around the
+// closest approach t0 at distance h.
+vec3 apLocalLightAirlightAngular(AerialPerspectiveLight light, Texture3D<float4> froxelAux, SamplerState volumeSampler,
+                                 AtmosphereArgs args, vec2 screenUv, vec3 dirWorld, vec3 dirYUp, float forwardPerDistance,
+                                 float endWorld, float t0, float h, float a, float b, uint taps) {
+  vec3 sum = vec3(0.0f);
+  if (!(b > a)) {
+    return sum;
+  }
+  const float thetaA = atan((a - t0) / h);
+  const float thetaB = atan((b - t0) / h);
+  const float dTheta = (thetaB - thetaA) / float(taps);
+  for (uint i = 0u; i < taps; ++i) {
+    const float theta = thetaA + (float(i) + 0.5f) * dTheta;
+    const float cosTheta = cos(theta);
+    sum += apLocalLightAirlightTap(light, froxelAux, volumeSampler, args, screenUv, dirWorld, dirYUp, forwardPerDistance,
+                                   endWorld, t0 + h * tan(theta), h / (cosTheta * cosTheta) * dTheta);
+  }
+  return sum;
+}
+
+// One light's sum over the view-ray distances [a, b], in `taps` midpoint taps evenly spaced in t.
+vec3 apLocalLightAirlightUniform(AerialPerspectiveLight light, Texture3D<float4> froxelAux, SamplerState volumeSampler,
+                                 AtmosphereArgs args, vec2 screenUv, vec3 dirWorld, vec3 dirYUp, float forwardPerDistance,
+                                 float endWorld, float a, float b, uint taps) {
+  vec3 sum = vec3(0.0f);
+  if (!(b > a)) {
+    return sum;
+  }
+  const float dt = (b - a) / float(taps);
+  for (uint i = 0u; i < taps; ++i) {
+    sum += apLocalLightAirlightTap(light, froxelAux, volumeSampler, args, screenUv, dirWorld, dirYUp, forwardPerDistance,
+                                   endWorld, a + (float(i) + 0.5f) * dt, dt);
+  }
+  return sum;
+}
+
+// One light with a near fade, over the view-ray distances [a, b]. t0 and perpendicular are the ray's
+// closest approach to the light and its distance there, h the latter kept off 0.
+//
+// Stretched (the default): equiangular taps spaced as if the ray passed the light at the fade's
+// distance (nearFadeStretch times nearFadeEnd), which spreads them through the fade's sphere, with the
+// same layout for every ray, so the result is continuous across the sphere's edge. The ray is summed
+// on either side of the light: in fog that scatters forward the phase steps there, and with a fade
+// that starts away from the light the empty sphere where it starts lies between the two halves.
+// Stretched unsplit: the same, in one run over the ray where it misses the empty sphere.
+// Inside: even taps in t inside the sphere where the fade ends and two equiangular ones on either side
+// outside it. The layout changes at the sphere's edge, which shows in forward-scattering fog.
+// Closest: equiangular taps around the ray's own closest approach, the method for lights without a fade.
+vec3 apLocalLightAirlightFaded(AerialPerspectiveLight light, Texture3D<float4> froxelAux, SamplerState volumeSampler,
+                               AtmosphereArgs args, vec2 screenUv, vec3 dirWorld, vec3 dirYUp, float forwardPerDistance,
+                               float endWorld, float t0, float perpendicular, float h, float a, float b) {
+  const uint sampling = uint(light.nearFadeSampling);
+  const float startChord = perpendicular < light.nearFadeStart
+    ? sqrt(light.nearFadeStart * light.nearFadeStart - perpendicular * perpendicular)
+    : 0.0f;
+
+  if (sampling == kApNearFadeInside) {
+    if (perpendicular >= light.nearFadeEnd) {
+      return apLocalLightAirlightAngular(light, froxelAux, volumeSampler, args, screenUv, dirWorld, dirYUp, forwardPerDistance,
+                                         endWorld, t0, h, a, b, kApAirlightTaps);
+    }
+    const float endChord = sqrt(light.nearFadeEnd * light.nearFadeEnd - perpendicular * perpendicular);
+    return apLocalLightAirlightAngular(light, froxelAux, volumeSampler, args, screenUv, dirWorld, dirYUp, forwardPerDistance,
+                                       endWorld, t0, h, a, min(b, t0 - endChord), kApAirlightOuterTaps)
+         + apLocalLightAirlightAngular(light, froxelAux, volumeSampler, args, screenUv, dirWorld, dirYUp, forwardPerDistance,
+                                       endWorld, t0, h, max(a, t0 + endChord), b, kApAirlightOuterTaps)
+         + apLocalLightAirlightUniform(light, froxelAux, volumeSampler, args, screenUv, dirWorld, dirYUp, forwardPerDistance,
+                                       endWorld, max(a, t0 - endChord), min(b, t0 - startChord), kApAirlightRampTaps)
+         + apLocalLightAirlightUniform(light, froxelAux, volumeSampler, args, screenUv, dirWorld, dirYUp, forwardPerDistance,
+                                       endWorld, max(a, t0 + startChord), min(b, t0 + endChord), kApAirlightRampTaps);
+  }
+
+  if (sampling == kApNearFadeClosest) {
+    if (startChord <= 0.0f) {
+      return apLocalLightAirlightAngular(light, froxelAux, volumeSampler, args, screenUv, dirWorld, dirYUp, forwardPerDistance,
+                                         endWorld, t0, h, a, b, kApAirlightTaps);
+    }
+    return apLocalLightAirlightAngular(light, froxelAux, volumeSampler, args, screenUv, dirWorld, dirYUp, forwardPerDistance,
+                                       endWorld, t0, h, a, min(b, t0 - startChord), kApAirlightTaps / 2u)
+         + apLocalLightAirlightAngular(light, froxelAux, volumeSampler, args, screenUv, dirWorld, dirYUp, forwardPerDistance,
+                                       endWorld, t0, h, max(a, t0 + startChord), b, kApAirlightTaps / 2u);
+  }
+
+  const uint taps = clamp(uint(light.nearFadeTaps), 1u, 32u);
+  const float stretched = max(h, light.nearFadeStretch * light.nearFadeEnd);
+  if (sampling == kApNearFadeStretchedUnsplit && startChord <= 0.0f) {
+    return apLocalLightAirlightAngular(light, froxelAux, volumeSampler, args, screenUv, dirWorld, dirYUp, forwardPerDistance,
+                                       endWorld, t0, stretched, a, b, 2u * taps);
+  }
+  return apLocalLightAirlightAngular(light, froxelAux, volumeSampler, args, screenUv, dirWorld, dirYUp, forwardPerDistance,
+                                     endWorld, t0, stretched, a, min(b, t0 - startChord), taps)
+       + apLocalLightAirlightAngular(light, froxelAux, volumeSampler, args, screenUv, dirWorld, dirYUp, forwardPerDistance,
+                                     endWorld, t0, stretched, max(a, t0 + startChord), b, taps);
+}
 
 vec3 apLocalLightAirlight(StructuredBuffer<AerialPerspectiveLight> lights, StructuredBuffer<uint> clusters,
                           Texture3D<float4> froxelAux, SamplerState volumeSampler, AtmosphereArgs args,
@@ -150,36 +289,21 @@ vec3 apLocalLightAirlight(StructuredBuffer<AerialPerspectiveLight> lights, Struc
     const AerialPerspectiveLight light = lights[clusters[offset + 1u + slot]];
     const vec3 toLight = light.position - args.cameraPosition;
     const float t0 = dot(toLight, dirWorld);
+    const float perpendicular = length(toLight - dirWorld * t0);
     // Any h > 0 is a valid change of variables; the emitter radius keeps it well conditioned for a
     // ray straight through the lamp.
-    const float h = max(length(toLight - dirWorld * t0), max(light.equivalentRadius, 1e-4f));
+    const float h = max(perpendicular, max(light.equivalentRadius, 1e-4f));
     const float a = max(startWorld, t0 - light.influenceRadius);
     const float b = min(endWorld, t0 + light.influenceRadius);
     if (!(b > a)) {
       continue;
     }
-    const float thetaA = atan((a - t0) / h);
-    const float thetaB = atan((b - t0) / h);
-    const float dTheta = (thetaB - thetaA) / float(kApAirlightTaps);
-    vec3 sum = vec3(0.0f);
-    for (uint i = 0u; i < kApAirlightTaps; ++i) {
-      const float theta = thetaA + (float(i) + 0.5f) * dTheta;
-      const float cosTheta = cos(theta);
-      const float t = t0 + h * tan(theta);
-      const vec3 p = args.cameraPosition + dirWorld * t;
-      const ApMediumSample m = apSampleMedium(p, args);
-      const vec3 radiance = aerialPerspectiveLightRadiance(light, p, dirWorld, apPhaseMixAt(m), args);
-      if (all(radiance == vec3(0.0f))) {
-        continue;
-      }
-      // Not past the slice holding the pixel's surface (endWorld): the froxel behind it describes
-      // other rays' air, moved in front of their own surfaces.
-      const float visibility = froxelAux.SampleLevel(volumeSampler,
-        vec3(screenUv, apFroxelSliceCoordBefore(t * forwardPerDistance, endWorld * forwardPerDistance, args)), 0).b;
-      const float lengthKm = numosWorldToAirKm(h / (cosTheta * cosTheta) * dTheta, args);
-      sum += radiance * (m.atmosphere.scattering + m.fogScattering) * apNearTransmittance(dirYUp, t, args)
-           * (visibility * lengthKm);
-    }
+
+    const vec3 sum = light.nearFadeEnd > 0.0f
+      ? apLocalLightAirlightFaded(light, froxelAux, volumeSampler, args, screenUv, dirWorld, dirYUp, forwardPerDistance,
+                                  endWorld, t0, perpendicular, h, a, b)
+      : apLocalLightAirlightAngular(light, froxelAux, volumeSampler, args, screenUv, dirWorld, dirYUp, forwardPerDistance,
+                                    endWorld, t0, h, a, b, kApAirlightTaps);
     if (all(isfinite(sum))) {
       total += sum;
     }

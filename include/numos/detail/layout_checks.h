@@ -334,7 +334,7 @@ static_assert(offsetof(CloudLensArgs, reserved) == 12, "CloudLensArgs::reserved 
 static_assert(offsetof(CloudLensArgs, lenses) == 16, "CloudLensArgs::lenses offset differs from the shader");
 static_assert(sizeof(CloudLensArgs) >= 656, "CloudLensArgs is smaller than the shader layout");
 
-// AerialPerspectiveLight: 12 members, 80 bytes in the shader layout
+// AerialPerspectiveLight: 16 members, 96 bytes in the shader layout
 static_assert(offsetof(AerialPerspectiveLight, position) == 0, "AerialPerspectiveLight::position offset differs from the shader");
 static_assert(offsetof(AerialPerspectiveLight, influenceRadius) == 12, "AerialPerspectiveLight::influenceRadius offset differs from the shader");
 static_assert(offsetof(AerialPerspectiveLight, radiance) == 16, "AerialPerspectiveLight::radiance offset differs from the shader");
@@ -346,8 +346,12 @@ static_assert(offsetof(AerialPerspectiveLight, focusExponent) == 52, "AerialPers
 static_assert(offsetof(AerialPerspectiveLight, falloffWindow) == 56, "AerialPerspectiveLight::falloffWindow offset differs from the shader");
 static_assert(offsetof(AerialPerspectiveLight, shapingLayer) == 60, "AerialPerspectiveLight::shapingLayer offset differs from the shader");
 static_assert(offsetof(AerialPerspectiveLight, shapingTangent) == 64, "AerialPerspectiveLight::shapingTangent offset differs from the shader");
-static_assert(offsetof(AerialPerspectiveLight, padLight2) == 76, "AerialPerspectiveLight::padLight2 offset differs from the shader");
-static_assert(sizeof(AerialPerspectiveLight) >= 80, "AerialPerspectiveLight is smaller than the shader layout");
+static_assert(offsetof(AerialPerspectiveLight, nearFadeStart) == 76, "AerialPerspectiveLight::nearFadeStart offset differs from the shader");
+static_assert(offsetof(AerialPerspectiveLight, nearFadeEnd) == 80, "AerialPerspectiveLight::nearFadeEnd offset differs from the shader");
+static_assert(offsetof(AerialPerspectiveLight, nearFadeSampling) == 84, "AerialPerspectiveLight::nearFadeSampling offset differs from the shader");
+static_assert(offsetof(AerialPerspectiveLight, nearFadeTaps) == 88, "AerialPerspectiveLight::nearFadeTaps offset differs from the shader");
+static_assert(offsetof(AerialPerspectiveLight, nearFadeStretch) == 92, "AerialPerspectiveLight::nearFadeStretch offset differs from the shader");
+static_assert(sizeof(AerialPerspectiveLight) >= 96, "AerialPerspectiveLight is smaller than the shader layout");
 
 // CloudNvdfJfaArgs: 4 members, 16 bytes in the shader layout
 static_assert(offsetof(CloudNvdfJfaArgs, jumpSizeVoxels) == 0, "CloudNvdfJfaArgs::jumpSizeVoxels offset differs from the shader");

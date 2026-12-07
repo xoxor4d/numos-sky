@@ -2114,6 +2114,21 @@ void Renderer::Impl::buildAerialPerspectiveLights(PassRecorder& rec) {
     const float influenceRadius = std::min(
       equivalentRadius * std::sqrt(kPi * peakRadiance / cutoff), maxInfluence);
 
+    // The light's own near fade, else the global one, which is in true metres: it shapes the glow
+    // around the lamp, not the haze's distances.
+    float nearFadeStart = 0.0f;
+    float nearFadeEnd = 0.0f;
+    if (sceneLight->hasNearFade) {
+      nearFadeStart = std::max(sceneLight->nearFadeStart, 0.0f);
+      nearFadeEnd = std::max(sceneLight->nearFadeEnd, nearFadeStart);
+    } else {
+      nearFadeEnd = std::max(m_settings.aerialPerspectiveLocalLightNearFadeMeters, 0.0f) * resolveUnitsPerMeter();
+    }
+    // A light faded out over its whole reach has no glow left.
+    if (nearFadeStart >= influenceRadius) {
+      continue;
+    }
+
     // Reject anything whose influence sphere cannot touch the grid: planes rather than a bounding
     // sphere, because the frustum is long and narrow and a sphere around it would reject nothing.
     const Vector3 relative = position - m_apCameraPosition;
@@ -2133,6 +2148,11 @@ void Renderer::Impl::buildAerialPerspectiveLights(PassRecorder& rec) {
     entry.position = { position.x, position.y, position.z };
     entry.influenceRadius = influenceRadius;
     entry.falloffWindow = m_settings.aerialPerspectiveLocalLightWindow ? 1.0f : 0.0f;
+    entry.nearFadeStart = nearFadeStart;
+    entry.nearFadeEnd = nearFadeEnd;
+    entry.nearFadeSampling = static_cast<float>(std::clamp(m_settings.aerialPerspectiveLocalLightNearFadeSampling, 0, 3));
+    entry.nearFadeTaps = static_cast<float>(std::clamp(m_settings.aerialPerspectiveLocalLightNearFadeTaps, 1, 32));
+    entry.nearFadeStretch = std::clamp(m_settings.aerialPerspectiveLocalLightNearFadeStretch, 0.05f, 10.0f);
     entry.radiance = { radiance.x, radiance.y, radiance.z };
     entry.equivalentRadius = equivalentRadius;
     if (shaping != nullptr && shaping->shaped) {

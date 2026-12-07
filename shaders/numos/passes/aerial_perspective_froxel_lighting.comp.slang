@@ -522,7 +522,8 @@ void main(uint3 froxel : SV_DispatchThreadID) {
           const vec3 toLight = light.position - samplePos;
           const float distance = length(toLight);
           // Stop at the emitter's surface: a light usually sits inside the mesh that represents it.
-          const float tMax = max(distance - max(light.equivalentRadius, 0.0f), 0.0f) * 0.999f;
+          // Nothing within the light's near fade casts a shadow either, as with a projector's near plane.
+          const float tMax = max(distance - max(max(light.equivalentRadius, light.nearFadeStart), 0.0f), 0.0f) * 0.999f;
           if (tMax > 0.0f && apOccluded(samplePos, toLight / max(distance, 1e-6f), tMax)) {
             visible = 0.0f;
           }

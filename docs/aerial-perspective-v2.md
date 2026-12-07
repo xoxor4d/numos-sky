@@ -434,6 +434,32 @@ map covering ~100 km) would drop in here unchanged.
   ray per froxel + temporal accumulation) without its reservoir passes: the froxel history is the
   temporal reuse, and the cluster bound replaces the 32 global candidates. Per-light
   `volumetricRadianceScale` is the host's to apply to `LocalLight::radiance`, as before.
+* **Near fade.** `LocalLight::nearFadeStart` and `nearFadeEnd` (world units, with `hasNearFade`)
+  take the glow out around the light: none within the start, a smoothstep to full at the end, a hard
+  cut where the two are equal. A light without its own takes
+  `rtx.atmosphere.aerialPerspectiveLocalLightNearFadeMeters` as a fade from 0 to that distance, in
+  true metres (`unitsPerMeter`, not the haze scale). It is a factor in `aerialPerspectiveLightRadiance`,
+  so the lighting pass and the per-pixel glow both take it. The fade takes away the 1/d^2 peak that
+  equiangular taps are placed for, so the per-pixel glow samples a faded light its own way
+  (`apLocalLightAirlightFaded`, `rtx.atmosphere.aerialPerspectiveLocalLightNearFadeSampling`):
+  * 0, stretched (default): equiangular taps around a closest approach of `nearFadeStretch` times the
+    fade's end (or the ray's own, if further), on either side of the light (`...NearFadeTaps` each,
+    4), and on either side of the empty sphere where the fade starts. One tap layout for every ray,
+    so the glow is continuous across the fade's edge. Against the exact integral with a
+    Henyey-Greenstein phase: within 1% at g 0.6 with 4 taps, and 0.67 to 1.0 of it at g 0.85 (the
+    unfaded method's own 8 taps give 0.67 there), 0.93 to 1.0 with 8 taps.
+  * 1, stretched unsplit: the same in one run of twice the taps where the ray misses the empty sphere.
+  * 2, even inside: uniform taps in t inside the sphere where the fade ends (3 on either side), two
+    equiangular ones on either side outside it. Exact without a phase, but the layout changes at the
+    sphere's edge, and in forward-scattering fog the glow jumps there: a visible sphere.
+  * 3, closest approach: the unfaded method's taps around the ray's own closest approach. A ray that
+    passes the light closely loses its glow: a dark hole with rings.
+  A fade that starts at the light leaves a cloud brightest at the middle; one that starts further out
+  leaves a shell, brightest near where it ends. The fade takes light away, so the cloud is dimmer than
+  the unfaded glow, and with the bright core gone the light's cull radius (`influenceRadius`) can show
+  as an outer edge; `...LocalLightWindow` fades the glow out there. The local-light shadow ray ends at the start, so nothing inside it, such as a lamp
+  housing, shadows the glow, as a projector's near plane keeps its housing out of its shadow map. The
+  CPU skips a light whose start lies beyond its reach.
 * **Host injection.** With `FrameInputs::hostLocalLightInjection`, NUMOS publishes
   `FrameOutputs::aerialPerspectiveLightInjection`, a 3D RGBA16F texture laid out exactly like the
   froxel grid. The host writes, at any point in frame N, the phase-weighted incident local-light
