@@ -460,6 +460,9 @@ map covering ~100 km) would drop in here unchanged.
   as an outer edge; `...LocalLightWindow` fades the glow out there. The local-light shadow ray ends at the start, so nothing inside it, such as a lamp
   housing, shadows the glow, as a projector's near plane keeps its housing out of its shadow map. The
   CPU skips a light whose start lies beyond its reach.
+  Haze v3 (`hazeMode` 1 and 2) takes the fade as a factor in `hazeLightIncident`, so its froxel segments,
+  per-pixel glow and reference all take it, but with its own taps: none of the sampling above, and the shadow
+  ray is not shortened. The fog anisotropy below applies to the legacy haze only.
 * **Fog anisotropy.** `LocalLight::fogAnisotropy` (with `hasFogAnisotropy`, -0.95 to 0.95) replaces
   `rtx.atmosphere.fogAnisotropy` in the height fog's phase for that light's glow, in the lighting pass and the
   per-pixel glow alike (`aerialPerspectiveLightRadiance`). The sun's and the other lights' are unchanged. A

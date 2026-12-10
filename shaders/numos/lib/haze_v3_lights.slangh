@@ -205,10 +205,15 @@ vec3 hazeLightIncident(AerialPerspectiveLight light, vec3 p, float footprintWorl
   if (distanceSq > light.influenceRadius * light.influenceRadius) {
     return vec3(0.0f);
   }
-  float window = 1.0f;
+  // The light's near fade (LocalLight::hasNearFade, else the global one), as in the legacy haze.
+  const float nearFade = aerialPerspectiveLightNearFade(light, distance);
+  if (!(nearFade > 0.0f)) {
+    return vec3(0.0f);
+  }
+  float window = nearFade;
   if (light.falloffWindow > 0.0f) {
     const float x = saturate(distanceSq / max(light.influenceRadius * light.influenceRadius, 1e-8f));
-    window = (1.0f - x) * (1.0f - x);
+    window *= (1.0f - x) * (1.0f - x);
   }
   const float shaping = aerialPerspectiveLightShaping(light, -toLightDir);
   if (!(shaping > 0.0f)) {
