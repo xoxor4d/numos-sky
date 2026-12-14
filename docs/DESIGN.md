@@ -206,8 +206,9 @@ fog and the deck stay where they were and the player rises out of them.
 - *Nothing measured*: without a TLAS and without ground points, or with a TLAS in which the camera sees
   no ground (open sea, the first frames after a load), the configured level stays in force
   and `FrameOutputs::groundLevelMeasured` is false. The v3 haze then stands its height fog on the
-  camera's own height less Haze Eye Height (as with `hazeGroundFromCamera`): the configured level is a
-  guess, and fog whose base is far from the player is either gone or everywhere.
+  configured level if one is set. With a level of 0 it stands the fog on the camera's own height less
+  Haze Eye Height (as with `hazeGroundFromCamera`): an unset level is a guess, and fog whose base is far
+  from the player is either gone or everywhere.
 - *Interiors* (`FrameInputs::interior`): nothing is measured. The level is the floor the camera entered at
   (1.7 true metres below it), lowered as the camera goes down, so it is never above the camera. The field
   is discarded on leaving.

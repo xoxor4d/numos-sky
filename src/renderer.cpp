@@ -162,7 +162,7 @@ namespace {
     // every frame. The rolling fog's wind offset moves every frame, so keyed here it re-baked the sky
     // LUTs, and reset the cloud interleave, on every frame.
     std::memset(&args.apHazeMode, 0,
-                offsetof(AtmosphereArgs, hazeSealed) + sizeof(args.hazeSealed) - offsetof(AtmosphereArgs, apHazeMode));
+                offsetof(AtmosphereArgs, hazeDensityScale) + sizeof(args.hazeDensityScale) - offsetof(AtmosphereArgs, apHazeMode));
   }
 
   float quantizeDirComponent(float v, float stepRad) {
@@ -1378,6 +1378,7 @@ AtmosphereArgs Renderer::Impl::getAtmosphereArgs() const {
     // clamped either. Until the measured ground is repaired, the fog stands on the ground under the
     // player's feet: the camera's height less the eye height.
     args.apHazeMode = active ? static_cast<uint32_t>(std::clamp(m_settings.hazeMode, 0, 2)) : 0u;
+    args.hazeDensityScale = std::clamp(m_settings.hazeDensityScale, 0.0f, 8.0f);
     args.hazeTestMedium = static_cast<uint32_t>(std::clamp(m_settings.hazeTestMedium, 0, 3));
     args.hazeTestEmissionPerKm = std::max(m_settings.hazeTestEmission, 0.0f);
     args.hazeRefFrame = 0u;  // set per dispatch by dispatchHazeV3
@@ -1464,9 +1465,11 @@ AtmosphereArgs Renderer::Impl::getAtmosphereArgs() const {
       args.aerialPerspectiveMieAnisotropyMax = 1.0f;
       // The height fog stands on the ground level. On the camera's own height less Haze Eye Height instead
       // on request (Haze Ground From Camera), and while Ground Level: Auto has nothing measured (no TLAS, no
-      // ground points, the first frames after a load): the configured level is then a guess at best, and a
-      // fog whose base is far from the player is either gone or everywhere.
-      if (m_settings.hazeGroundFromCamera || (m_settings.groundLevelAuto && !m_groundLevelMeasured)) {
+      // ground points, the first frames after a load) and no Ground Level is configured: a level of 0 is then
+      // a guess at best, and a fog whose base is far from the player is either gone or everywhere.
+      const bool groundUnknown = m_settings.groundLevelAuto && !m_groundLevelMeasured
+                              && m_settings.groundLevelWorldUnits == 0.0f;
+      if (m_settings.hazeGroundFromCamera || groundUnknown) {
         args.apCameraAltitudeKm = std::max(m_settings.hazeEyeHeightWorldUnits, 0.0f) / std::max(args.apWorldUnitsPerKm, 1e-6f);
       }
     }

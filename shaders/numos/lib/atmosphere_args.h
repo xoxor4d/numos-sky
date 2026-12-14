@@ -489,7 +489,7 @@ struct AtmosphereArgs {
   uint  hazeLocalShadow;             // 1: FrameOutputs::apFroxelAux B holds this frame's traced local-light visibility (haze v3, Local Light Shadows)
   uint  hazeSkyShadow;               // 1: FrameOutputs::apFroxelAux R holds this frame's traced sky visibility (filtered) and A the sun's (haze v3, Scene Shadows)
   uint  hazeSealed;                  // 1: no sun or sky reaches the haze (an interior the host reports sealed, or an interior with nothing to measure the light by)
-  uint  padHaze6;
+  float hazeDensityScale;            // the composited haze stands for a medium this many times as dense (numosScaleHaze); 1 leaves it
   uint  padHaze7;
 
 };

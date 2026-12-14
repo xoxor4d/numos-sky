@@ -395,6 +395,32 @@ NumosAirComposite numosEvaluateAir(
                               viewDistance);
 }
 
+// Rescales a span of haze, given as its in-scatter and its transmittance, to a medium `scale` times as dense:
+// the transmittance to that power, and the in-scatter by the opacity the denser span gains.
+// That is exact for an even medium and tends to `scale` times the in-scatter for a thin one.
+void numosScaleHaze(inout vec3 inScatter, inout vec3 transmittance, float scale)
+{
+  if (scale == 1.0f)
+  {
+    return;
+  }
+  const vec3 t = clamp(transmittance, vec3(1e-6f), vec3(1.0f));
+  const vec3 scaled = pow(t, vec3(scale));
+  const vec3 opacity = 1.0f - t;
+  inScatter *= lerp(vec3(scale), (1.0f - scaled) / max(opacity, vec3(1e-4f)), step(vec3(1e-4f), opacity));
+  transmittance = scaled;
+}
+
+// The v3 haze's terms rescaled by AtmosphereArgs::hazeDensityScale (rtx.atmosphere.hazeDensityScale).
+void numosScaleHaze(inout NumosAirComposite c, AtmosphereArgs args)
+{
+  numosScaleHaze(c.nearS, c.nearT, args.hazeDensityScale);
+  vec3 fogT = vec3(c.fogT);
+  numosScaleHaze(c.fogS, fogT, args.hazeDensityScale);
+  c.fogT = fogT.x;
+  numosScaleHaze(c.airS, c.airT, args.hazeDensityScale);
+}
+
 // Lays an evaluated composite over `radianceOutput`. airInScatter and airTransmittance report what it
 // laid over the pixel (the in-scatter it added and the transmittance it applied to the surface or the
 // sky beyond the near field), for the debug view.
@@ -746,9 +772,12 @@ vec3 numosHazeSegment(AtmosphereArgs args, vec3 originWorld, vec3 dirWorld, floa
   const vec3 originRel = numosWorldToAirKmYUp(originWorld - args.cameraPosition, args);
   const vec3 dirYUp = normalize(worldToAtmosphereYUp(dirWorld, args.isZUp != 0u, args.flipUpAxis != 0u));
   const float lengthKm = min(numosWorldToAirKm(min(lengthWorld, 3.0e38f), args), kHazeInfiniteKm);
-  return hazeSegment(originRel, originWorld, dirYUp, dirWorld, lengthKm, nodes, includeAir, args,
-                     AtmosphereTransmittanceLut, AtmosphereSkyViewLut, AtmosphereCloudSkyTransmittanceLut,
-                     AtmosphereSkyViewSampler, AtmosphereCloudShadowMap, AtmosphereCloudNoise3DSampler, transmittance);
+  vec3 inScatter = hazeSegment(originRel, originWorld, dirYUp, dirWorld, lengthKm, nodes, includeAir, args,
+                               AtmosphereTransmittanceLut, AtmosphereSkyViewLut, AtmosphereCloudSkyTransmittanceLut,
+                               AtmosphereSkyViewSampler, AtmosphereCloudShadowMap, AtmosphereCloudNoise3DSampler,
+                               transmittance);
+  numosScaleHaze(inScatter, transmittance, args.hazeDensityScale);
+  return inScatter;
 #else
   return vec3(0.0f);
 #endif
@@ -851,6 +880,7 @@ NumosAirComposite numosEvaluateHaze(
   if (inside)
   {
     c.mode = kNumosAirNear;
+    numosScaleHaze(c, args);
     return c;
   }
 
@@ -890,6 +920,7 @@ NumosAirComposite numosEvaluateHaze(
       c.airS *= numosFarAirVisibility(dirYUp, args, vec2(farSun, 1.0f));
     }
   }
+  numosScaleHaze(c, args);
   return c;
 }
 

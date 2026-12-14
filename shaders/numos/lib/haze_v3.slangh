@@ -359,8 +359,15 @@ float hazeVolumeWeight(HazeFogVolume v, vec3 worldPos) {
   return 1.0f - smoothstep(1.0f - soft, 1.0f, r);
 }
 
+// The fog's density factor of the ground-fog clear zone (fogNearFadeKm) at the medium's point, by its
+// distance from the camera, as the legacy haze has it (apFogNearFade). The mean profile holds the fog
+// without it, so the near field carries it as a factor on the fog, like the rolling fog's.
+float hazeFogClearZone(HazeMedium m, AtmosphereArgs args) {
+  return apFogNearFade(length(m.hazePosition), args);
+}
+
 // The full medium at a world point (see above). excessPerKm: its grey extinction over the mean
-// profile's (negative where rolling fog thins or a volume removes fog).
+// profile's (negative where rolling fog thins, in the clear zone or where a volume removes fog).
 HazeMedium hazeMediumFull(vec3 worldPos, float footprintWorld, float forwardWorld,
                           StructuredBuffer<HazeFogVolume> volumes, AtmosphereArgs args, out float excessPerKm) {
   HazeMedium m = hazeMedium(worldPos, args);
@@ -370,7 +377,8 @@ HazeMedium hazeMediumFull(vec3 worldPos, float footprintWorld, float forwardWorl
   }
   const vec3 fogMeanScattering = m.fogScattering;
   const float fogMean = hazeFogExtinctionAt(m.fogAltitudeKm, args);
-  float fogFactor = hazeRollFactor(worldPos, m.fogAltitudeKm, footprintWorld, forwardWorld, args);
+  float fogFactor = hazeRollFactor(worldPos, m.fogAltitudeKm, footprintWorld, forwardWorld, args)
+                  * hazeFogClearZone(m, args);
   vec3 volScattering = vec3(0.0f);
   float volExtinction = 0.0f;
   float volG = 0.0f;

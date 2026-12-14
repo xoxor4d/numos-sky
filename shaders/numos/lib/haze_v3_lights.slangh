@@ -15,8 +15,8 @@
 // cone, so a narrow cone crossing the middle of a long slice is neither missed nor smeared.
 //
 // The per-pixel glow (composite) takes a light near a pixel's ray with weight w, which is 1 within one
-// froxel width of the emitter and falls to 0 at hazeGlowWindowFroxels widths; the froxel pass weights
-// the same light 1 - w, read at the froxel's centre ray, so nothing is counted twice.
+// froxel width of the light's glow core (hazeGlowCore) and falls to 0 at hazeGlowWindowFroxels widths;
+// the froxel pass weights the same light 1 - w, read at the froxel's centre ray, so nothing is counted twice.
 
 #include "numos/lib/haze_v3.slangh"
 #include "numos/lib/aerial_perspective_lights.slangh"
@@ -30,9 +30,16 @@ float hazeFroxelWidthAt(float distanceWorld, AtmosphereArgs args) {
   return max(args.hazeFroxelWidthPerDistance * distanceWorld, 1e-4f);
 }
 
+// The radius around the light that the per-pixel glow carries in full: the emitter, or the sphere where the
+// light's near fade ends. The fade's shell is thinner than the froxels' slices, and a hand-over inside it
+// shows as a ring.
+float hazeGlowCore(AerialPerspectiveLight light) {
+  return max(light.equivalentRadius, light.nearFadeEnd);
+}
+
 // The closest approach of a ray to the light beyond which the glow weight is 0.
 float hazeGlowReach(AerialPerspectiveLight light, float distanceToLight, AtmosphereArgs args) {
-  return args.hazeGlowWindowFroxels * hazeFroxelWidthAt(distanceToLight, args) + light.equivalentRadius;
+  return args.hazeGlowWindowFroxels * hazeFroxelWidthAt(distanceToLight, args) + hazeGlowCore(light);
 }
 
 // Glow weight of a light whose closest approach to a ray is `h`, at `distanceToLight` from the camera.
@@ -40,7 +47,7 @@ float hazeGlowWeight(AerialPerspectiveLight light, float h, float distanceToLigh
   if (args.hazeGlowTileCap == 0u || !(args.hazeGlowWindowFroxels > 1.0f)) {
     return 0.0f;
   }
-  const float x = max(h - light.equivalentRadius, 0.0f) / hazeFroxelWidthAt(distanceToLight, args);
+  const float x = max(h - hazeGlowCore(light), 0.0f) / hazeFroxelWidthAt(distanceToLight, args);
   return 1.0f - smoothstep(1.0f, args.hazeGlowWindowFroxels, x);
 }
 
@@ -238,23 +245,33 @@ void hazeGaussNode(uint taps, uint i, out float x, out float w) {
   }
 }
 
-// In-scatter (radiance toward the camera, not attenuated between the segment and the camera) from one
-// light over [a, b] (world units along the unit ray from origin), in the medium m held constant over
-// the segment. `footprintWorld` is the lateral size the result stands for (a froxel's width; 0 for one
-// pixel's ray), for the gobo's mip. maxTaps caps the quadrature (hazeLightTaps for froxels).
-vec3 hazeLightSegment(AerialPerspectiveLight light, vec3 origin, vec3 dir, float a, float b, HazeMedium m,
-                      uint maxTaps, float footprintWorld, Texture2DArray<float4> atlas, SamplerState atlasSampler,
-                      AtmosphereArgs args) {
+// The distance the equiangular taps of a ray are spaced around, for a ray whose closest approach to the
+// light is `perpendicular`: that distance, kept off the emitter. A light's near fade takes the 1/d^2 peak
+// away, and taps spaced around the ray's own closest approach would crowd where the fade cuts the light
+// out. Its taps are spaced as legacy's stretched sampling spaces them (apLocalLightAirlightFaded), around
+// nearFadeStretch times the fade's end, with one layout for every ray near the light.
+float hazeLightTapDistance(AerialPerspectiveLight light, float perpendicular) {
+  const float h = max(perpendicular, max(light.equivalentRadius, 1e-4f));
+  return light.nearFadeEnd > 0.0f ? max(h, light.nearFadeStretch * light.nearFadeEnd) : h;
+}
+
+// Half the length of the ray's stretch inside the sphere where the light's near fade starts, which holds
+// none of its light. 0 for a ray that misses it.
+float hazeLightEmptyChord(AerialPerspectiveLight light, float perpendicular) {
+  return perpendicular < light.nearFadeStart
+    ? sqrt(light.nearFadeStart * light.nearFadeStart - perpendicular * perpendicular)
+    : 0.0f;
+}
+
+// The quadrature of hazeLightSegment over [a, b], with the taps spaced around t0 at distance h.
+// Returns 0 for an empty range.
+vec3 hazeLightSegmentTaps(AerialPerspectiveLight light, vec3 origin, vec3 dir, float a, float b, float t0, float h,
+                          HazeMedium m, uint maxTaps, float footprintWorld, Texture2DArray<float4> atlas,
+                          SamplerState atlasSampler, AtmosphereArgs args) {
+  if (!(b > a)) {
+    return vec3(0.0f);
+  }
   const vec3 o = origin - light.position;
-  if (!hazeSphereClip(o, dir, light.influenceRadius, a, b)) {
-    return vec3(0.0f);
-  }
-  const bool shaped = any(light.coneAxis != vec3(0.0f));
-  if (shaped && !hazeConeClip(o, dir, light.coneAxis, light.cosConeAngle, a, b)) {
-    return vec3(0.0f);
-  }
-  const float t0 = -dot(o, dir);
-  const float h = max(length(o + dir * t0), max(light.equivalentRadius, 1e-4f));
   const float thetaA = atan((a - t0) / h);
   const float thetaB = atan((b - t0) / h);
   const float halfSpan = 0.5f * (thetaB - thetaA);
@@ -281,6 +298,38 @@ vec3 hazeLightSegment(AerialPerspectiveLight light, vec3 origin, vec3 dir, float
     const float dsKm = numosWorldToAirKm(h / (cosTheta * cosTheta) * halfSpan * w, args);
     const float tauLight = hazeLightFogTau(m, toLightDir, length(light.position - p), args);
     sum += incident * hazeLightScattering(m, dot(dir, toLightDir), tauLight, args) * dsKm;
+  }
+  return sum;
+}
+
+// In-scatter (radiance toward the camera, not attenuated between the segment and the camera) from one
+// light over [a, b] (world units along the unit ray from origin), in the medium m held constant over
+// the segment. `footprintWorld` is the lateral size the result stands for (a froxel's width; 0 for one
+// pixel's ray), for the gobo's mip. maxTaps caps the quadrature (hazeLightTaps for froxels).
+// A segment that crosses the sphere where the light's near fade starts is summed on either side of it.
+vec3 hazeLightSegment(AerialPerspectiveLight light, vec3 origin, vec3 dir, float a, float b, HazeMedium m,
+                      uint maxTaps, float footprintWorld, Texture2DArray<float4> atlas, SamplerState atlasSampler,
+                      AtmosphereArgs args) {
+  const vec3 o = origin - light.position;
+  if (!hazeSphereClip(o, dir, light.influenceRadius, a, b)) {
+    return vec3(0.0f);
+  }
+  const bool shaped = any(light.coneAxis != vec3(0.0f));
+  if (shaped && !hazeConeClip(o, dir, light.coneAxis, light.cosConeAngle, a, b)) {
+    return vec3(0.0f);
+  }
+  const float t0 = -dot(o, dir);
+  const float perpendicular = length(o + dir * t0);
+  const float h = hazeLightTapDistance(light, perpendicular);
+  const float chord = hazeLightEmptyChord(light, perpendicular);
+  vec3 sum;
+  if (chord > 0.0f) {
+    sum = hazeLightSegmentTaps(light, origin, dir, a, min(b, t0 - chord), t0, h, m, maxTaps, footprintWorld,
+                               atlas, atlasSampler, args)
+        + hazeLightSegmentTaps(light, origin, dir, max(a, t0 + chord), b, t0, h, m, maxTaps, footprintWorld,
+                               atlas, atlasSampler, args);
+  } else {
+    sum = hazeLightSegmentTaps(light, origin, dir, a, b, t0, h, m, maxTaps, footprintWorld, atlas, atlasSampler, args);
   }
   return all(isfinite(sum)) ? sum * args.apLocalLightIntensity : vec3(0.0f);
 }
@@ -327,13 +376,31 @@ vec3 hazeGlow(StructuredBuffer<AerialPerspectiveLight> lights, StructuredBuffer<
     if (any(light.coneAxis != vec3(0.0f)) && !hazeConeClip(o, dirWorld, light.coneAxis, light.cosConeAngle, a, b)) {
       continue;
     }
-    const float hh = max(h, max(light.equivalentRadius, 1e-4f));
-    const float thetaA = atan((a - t0) / hh);
-    const float thetaB = atan((b - t0) / hh);
-    const float dTheta = (thetaB - thetaA) / float(kHazeGlowTaps);
+    const float hh = hazeLightTapDistance(light, h);
+    // The taps in two runs of half the count.
+    // A light without a near fade: the two halves of [a, b] in equiangular space, which is one even run.
+    // A light with one: the ray on either side of the light and of the empty sphere where its fade starts,
+    // as legacy's stretched sampling splits it.
+    const uint runTaps = kHazeGlowTaps / 2u;
+    float runStart[2];
+    float runStep[2];
+    if (light.nearFadeEnd > 0.0f) {
+      const float chord = hazeLightEmptyChord(light, h);
+      runStart[0] = atan((a - t0) / hh);
+      runStep[0] = max(atan((min(b, t0 - chord) - t0) / hh) - runStart[0], 0.0f) / float(runTaps);
+      runStart[1] = atan((max(a, t0 + chord) - t0) / hh);
+      runStep[1] = max(atan((b - t0) / hh) - runStart[1], 0.0f) / float(runTaps);
+    } else {
+      runStart[0] = atan((a - t0) / hh);
+      runStep[0] = (atan((b - t0) / hh) - runStart[0]) / float(kHazeGlowTaps);
+      runStart[1] = runStart[0] + float(runTaps) * runStep[0];
+      runStep[1] = runStep[0];
+    }
     vec3 sum = vec3(0.0f);
     for (uint i = 0u; i < kHazeGlowTaps; ++i) {
-      const float theta = thetaA + (float(i) + 0.5f) * dTheta;
+      const uint run = i / runTaps;
+      const float dTheta = runStep[run];
+      const float theta = runStart[run] + (float(i - run * runTaps) + 0.5f) * dTheta;
       const float cosTheta = cos(theta);
       const float t = t0 + hh * tan(theta);
       const vec3 p = origin + dirWorld * t;
@@ -344,8 +411,9 @@ vec3 hazeGlow(StructuredBuffer<AerialPerspectiveLight> lights, StructuredBuffer<
       }
       HazeMedium m = hazeMedium(p, args);
       const float forward = t * forwardPerDistance;
-      // The froxels' band limit, so the glow and the froxels it hands over to see the same fog.
-      const float roll = hazeRollFactor(p, m.fogAltitudeKm, hazeFroxelWidthAt(t, args), forward, args);
+      // The froxels' band limit and clear zone, so the glow and the froxels it hands over to see the same fog.
+      const float roll = hazeRollFactor(p, m.fogAltitudeKm, hazeFroxelWidthAt(t, args), forward, args)
+                       * hazeFogClearZone(m, args);
       m.fogScattering *= roll;
       const float tKm = numosWorldToAirKm(t, args);
       const float dsKm = numosWorldToAirKm(hh / (cosTheta * cosTheta) * dTheta, args);
@@ -361,10 +429,13 @@ vec3 hazeGlow(StructuredBuffer<AerialPerspectiveLight> lights, StructuredBuffer<
            * exp(-(hazeTauMean(dirYUp, tKm, args) + residual)) * dsKm;
     }
     // The visibility at the ray's closest approach to the light within [a, b], where the glow is brightest.
+    // For a light with a near fade it is read where the ray enters the sphere where the fade ends: no froxel
+    // inside the fade's start traces this light, so the visibility there is not the light's.
     // It is read no deeper than the slice holding the pixel's surface (endWorld), because the froxels behind
     // it hold other rays' air, moved in front of their own surfaces.
     if (localShadow) {
-      const float tv = clamp(t0, a, b);
+      const float fadeChord = h < light.nearFadeEnd ? sqrt(light.nearFadeEnd * light.nearFadeEnd - h * h) : 0.0f;
+      const float tv = clamp(t0 - fadeChord, a, b);
       sum *= saturate(froxelAux.SampleLevel(volumeSampler,
         vec3(screenUv, apFroxelSliceCoordBefore(tv * forwardPerDistance, endWorld * forwardPerDistance, args)), 0).b);
     }

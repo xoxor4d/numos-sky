@@ -107,6 +107,14 @@ One participating medium, evaluated identically by both volumes:
   readable in thick fog. The in-scatter (every medium sample) and the closed-form transmittance the
   composite applies use the same ramp; the transmittance integrates it with three Gauss-Legendre
   taps inside the zone and in closed form past it.
+  Haze v3 takes the same ramp as a factor on the fog in the near field's full medium (`hazeFogClearZone` in
+  `hazeMediumFull`) and in the per-pixel lamp glow. Its mean profile holds the fog without the ramp, so the
+  froxels carry the difference in their extinction residual, as they carry the rolling fog's. Secondary-ray
+  segments and the fog past the froxel range are not thinned.
+* **Haze Amount** (`hazeDensityScale`, default 1, haze v3 only): the composite rescales each span of haze it
+  lays over a pixel (near field with the lamp glow, fog and air past the range, secondary-ray segments) to a
+  medium that many times as dense (`numosScaleHaze`): the transmittance to that power and the in-scatter by
+  the opacity gained. The sources stay as lit, so it is exact for an even medium and close for a thin one.
 * Local-light glow also uses haze km. The haze, the fog and the glow share one scale,
   `rtx.atmosphere.hazeWorldScale` (default 1, the game's measured size); the clouds use
   `rtx.atmosphere.worldScale`. With the haze on World Scale, a World Scale below 1 hazed the game's
@@ -549,8 +557,14 @@ map covering ~100 km) would drop in here unchanged.
   housing, shadows the glow, as a projector's near plane keeps its housing out of its shadow map. The
   CPU skips a light whose start lies beyond its reach.
   Haze v3 (`hazeMode` 1 and 2) takes the fade as a factor in `hazeLightIncident`, so its froxel segments,
-  per-pixel glow and reference all take it, but with its own taps: none of the sampling above, and the shadow
-  ray is not shortened. The fog anisotropy below applies to the legacy haze only.
+  per-pixel glow and reference all take it. The glow and the froxel segments space their taps as the stretched
+  sampling does (`hazeLightTapDistance`, with `nearFadeStretch`) and sum the ray on either side of the empty
+  sphere where the fade starts (`hazeLightEmptyChord`), with v3's own tap counts: 4 on either side for the glow,
+  `hazeLightTaps` for a froxel segment. The glow carries a faded light in full out to where its fade ends
+  (`hazeGlowCore`) and hands over to the froxels beyond it, since the fade's shell is thinner than a slice. It reads
+  the local-light visibility where the ray enters that sphere, because no froxel inside the fade's start traces the
+  light. `...NearFadeSampling` and `...NearFadeTaps` apply to the legacy haze only.
+  The fog anisotropy below applies to the legacy haze only.
 * **Fog anisotropy.** `LocalLight::fogAnisotropy` (with `hasFogAnisotropy`, -0.95 to 0.95) replaces
   `rtx.atmosphere.fogAnisotropy` in the height fog's phase for that light's glow, in the lighting pass and the
   per-pixel glow alike (`aerialPerspectiveLightRadiance`). The sun's and the other lights' are unchanged. A
