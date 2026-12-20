@@ -457,6 +457,7 @@ struct Renderer::Impl {
     Vector3 dir { 0.0f, 1.0f, 0.0f };
     float   centerU = 0.0f, halfU = 1.0f, centerV = 0.0f, halfV = 1.0f;
     Vector2 bakeCameraCloudXZ { 0.0f, 0.0f };
+    float   slabBaseKm = 0.0f, slabDepthKm = 0.0f;  // the slab the window was fitted to
     uint32_t slot = 0;
   };
   struct CloudShadowMapState {
@@ -468,6 +469,7 @@ struct Renderer::Impl {
     bool     jobActive = false;
     uint32_t jobMap = 0, jobCascade = 0, jobRow = 0;
     CloudShadowCascade jobParams;
+    uint32_t jobNext = 0;  // where the search for the next cascade to re-bake starts
     // The sun's turn per frame, smoothed, for the re-bake rate (cloudShadowMapMaxLagDegrees).
     Vector3  lastSunDir { 0.0f, 0.0f, 0.0f };
     float    sunDegreesPerFrame = 0.0f;
@@ -523,6 +525,7 @@ struct Renderer::Impl {
   uint32_t m_cloudLastRenderFrame = 0u;
   bool     m_cloudDomeHistoryValid = false;
   uint32_t m_cloudDomePeriodThisFrame    = 1u;
+  uint32_t m_cloudInputQuietFrames       = 0u;  // frames since the cloud inputs last changed, capped at the dome period
   // The dome has no history to blend with this frame (camera cut, or never baked).
   bool     m_cloudDomeResetThisFrame     = true;
   uint32_t m_cloudBakeWindowFrames = 0u;
