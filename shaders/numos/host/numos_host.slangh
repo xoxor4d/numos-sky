@@ -1060,6 +1060,59 @@ void numosApplyHaze(
   }
 }
 
+// Distance fog (rtx.atmosphere.distanceFog*): an unlit, unshadowed fog by distance from the camera, laid over
+// the haze. Its colour is the sky's just above the horizon in the pixel's direction, times the tint.
+// The sky takes it only when the fog thins with height, as the column to the layer's end.
+// radianceOutput is in NUMOS units, as for numosApplyHaze.
+void numosApplyDistanceFog(
+  Camera camera,
+  AtmosphereArgs args,
+  Texture2D<float4> skyViewLut,
+  Texture2D<float4> cloudSkyTransmittanceLut,
+  SamplerState lutSampler,
+  uint2 pixelCoordinate,
+  bool primaryMiss,
+  float viewDistance,
+  vec3 volumeAttenuation,
+  vec3 radianceThroughput,
+  inout vec3 radianceOutput)
+{
+  if (!(args.distFogExtinctionPerKm > 0.0f))
+  {
+    return;
+  }
+  const bool evenInHeight = !(args.distFogScaleHeightKm > 0.0f);
+  if (primaryMiss && evenInHeight)
+  {
+    return;
+  }
+  const float lengthKm = primaryMiss ? 2000.0f : numosWorldToAirKm(viewDistance, args);
+  const float fogLengthKm = lengthKm - args.distFogStartKm;
+  if (!(fogLengthKm > 0.0f))
+  {
+    return;
+  }
+  const vec2 screenUV = cameraPixelCoordinateToScreenUV(camera, ivec2(pixelCoordinate));
+  const CameraDirections ray = cameraScreenUVToDirection(camera, screenUV, false);
+  const vec3 dirYUp = normalize(worldToAtmosphereYUp(ray.worldDirection, args.isZUp != 0u, args.flipUpAxis != 0u));
+
+  float columnKm = fogLengthKm;
+  if (!evenInHeight)
+  {
+    // The camera's height in the haze's scale, like the distances.
+    const float cameraKm = args.cameraAltitudeKm * args.worldUnitsPerKm / max(args.apWorldUnitsPerKm, 1e-6f);
+    const float startAboveBaseKm = cameraKm - args.distFogBaseAltitudeKm + dirYUp.y * args.distFogStartKm;
+    columnKm = apExponentialColumn(startAboveBaseKm, dirYUp.y, fogLengthKm, args.distFogScaleHeightKm);
+  }
+  const float opacity = args.distFogMaxOpacity * (1.0f - exp(-args.distFogExtinctionPerKm * columnKm));
+
+  const float kHorizonLift = 0.05f;
+  const vec3 horizonDir = normalize(vec3(dirYUp.x, kHorizonLift, dirYUp.z));
+  const vec3 fogRadiance = vec3(args.distFogTintR, args.distFogTintG, args.distFogTintB)
+    * sampleSkyAmbientForVolume(horizonDir, args, skyViewLut, cloudSkyTransmittanceLut, lutSampler);
+  radianceOutput = radianceOutput * (1.0f - opacity) + fogRadiance * (opacity * volumeAttenuation * radianceThroughput);
+}
+
 // With the far-sun volume and the froxel aux volume (the full set; Remix's sky composite).
 void numosApplyHaze(
   Camera camera,

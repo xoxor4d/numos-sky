@@ -162,7 +162,7 @@ namespace {
     // every frame. The rolling fog's wind offset moves every frame, so keyed here it re-baked the sky
     // LUTs, and reset the cloud interleave, on every frame.
     std::memset(&args.apHazeMode, 0,
-                offsetof(AtmosphereArgs, hazeDensityScale) + sizeof(args.hazeDensityScale) - offsetof(AtmosphereArgs, apHazeMode));
+                offsetof(AtmosphereArgs, distFogBaseAltitudeKm) + sizeof(args.distFogBaseAltitudeKm) - offsetof(AtmosphereArgs, apHazeMode));
   }
 
   float quantizeDirComponent(float v, float stepRad) {
@@ -1399,6 +1399,17 @@ AtmosphereArgs Renderer::Impl::getAtmosphereArgs() const {
     // player's feet: the camera's height less the eye height.
     args.apHazeMode = active ? static_cast<uint32_t>(std::clamp(m_settings.hazeMode, 0, 2)) : 0u;
     args.hazeDensityScale = std::clamp(m_settings.hazeDensityScale, 0.0f, 8.0f);
+    // Koschmieder: sigma = ln(50) / V.
+    args.distFogExtinctionPerKm = m_settings.distanceFogVisibilityMeters > 0.0f
+      ? 3.912f / (m_settings.distanceFogVisibilityMeters * 0.001f)
+      : 0.0f;
+    args.distFogStartKm = std::max(m_settings.distanceFogStartMeters, 0.0f) * 0.001f;
+    args.distFogScaleHeightKm = std::max(m_settings.distanceFogHeightFalloffMeters, 0.0f) * 0.001f;
+    args.distFogMaxOpacity = std::clamp(m_settings.distanceFogMaxOpacity, 0.0f, 1.0f);
+    args.distFogTintR = std::max(m_settings.distanceFogColor.x, 0.0f);
+    args.distFogTintG = std::max(m_settings.distanceFogColor.y, 0.0f);
+    args.distFogTintB = std::max(m_settings.distanceFogColor.z, 0.0f);
+    args.distFogBaseAltitudeKm = m_settings.distanceFogBaseHeightMeters * 0.001f;
     args.hazeTestMedium = static_cast<uint32_t>(std::clamp(m_settings.hazeTestMedium, 0, 3));
     args.hazeTestEmissionPerKm = std::max(m_settings.hazeTestEmission, 0.0f);
     args.hazeRefFrame = 0u;  // set per dispatch by dispatchHazeV3

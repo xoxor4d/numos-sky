@@ -191,6 +191,18 @@ NUMOS_SETTING(float, hazeTestVolumeVisibilityMeters, 20.0f, "rtx.atmosphere.haze
   "The test fog volume's own visibility in meters (adds and replaces).")
 NUMOS_SETTING(float, hazeTestVolumeSoftness, 0.3f, "rtx.atmosphere.hazeTestVolumeSoftness", 0.0f, 1.0f, NUMOS_SETTING_NO_SEED,
   "The width of the test fog volume's soft edge, as a share of its half size.")
+NUMOS_SETTING(float, distanceFogVisibilityMeters, 0.0f, "rtx.atmosphere.distanceFogVisibilityMeters", 0.0f, NUMOS_NO_MAX, 0,
+  "Distance fog: a plain fog by distance from the camera, laid over the haze. It takes no shadows and no light of its own, so it costs almost nothing. This is the distance past its start at which contrast falls to 2%, in meters. 0 turns the fog off.")
+NUMOS_SETTING(float, distanceFogStartMeters, 0.0f, "rtx.atmosphere.distanceFogStartMeters", 0.0f, NUMOS_NO_MAX, 0,
+  "The distance from the camera at which the distance fog begins, in meters. Everything nearer stays clear.")
+NUMOS_SETTING(float, distanceFogHeightFalloffMeters, 0.0f, "rtx.atmosphere.distanceFogHeightFalloffMeters", 0.0f, NUMOS_NO_MAX, 0,
+  "How quickly the distance fog thins with height: its density falls by a factor of e every this many meters above its base. With a falloff the fog also covers the sky near the horizon. 0 gives a fog that is even in height and leaves the sky alone.")
+NUMOS_SETTING(float, distanceFogBaseHeightMeters, 0.0f, "rtx.atmosphere.distanceFogBaseHeightMeters", NUMOS_NO_MIN, NUMOS_NO_MAX, 0,
+  "The distance fog's base, in meters above the ground level. The fog has its full visibility here and thins above it. It has no effect without a height falloff.")
+NUMOS_SETTING(float, distanceFogMaxOpacity, 1.0f, "rtx.atmosphere.distanceFogMaxOpacity", 0.0f, 1.0f, 0,
+  "The most the distance fog may hide, from 0 to 1. Below 1 the far scenery stays visible through the fog at any distance.")
+NUMOS_SETTING(Vector3, distanceFogColor, Vector3(1.0f, 1.0f, 1.0f), "rtx.atmosphere.distanceFogColor", 0.0f, 4.0f, 0,
+  "The distance fog's color, as a tint on the sky's color just above the horizon in the direction of view. White gives the fog the horizon's color, so it follows the time of day. Each channel is from 0 to 4.")
 NUMOS_SETTING(float, fogVisibilityMeters, 0.0f, "rtx.atmosphere.fogVisibilityMeters", 0.0f, NUMOS_NO_MAX, 0,
   "Height fog: the visibility at the fog's base height, in meters, which is the distance at which contrast falls to 2%. 0 means no fog. 50 is thick fog, 1000 mist and 10000 light haze.")
 NUMOS_SETTING(float, fogHeightFalloffMeters, 100.0f, "rtx.atmosphere.fogHeightFalloffMeters", 1.0f, NUMOS_NO_MAX, 0,

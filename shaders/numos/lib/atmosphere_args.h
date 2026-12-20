@@ -490,7 +490,15 @@ struct AtmosphereArgs {
   uint  hazeSkyShadow;               // 1: FrameOutputs::apFroxelAux R holds this frame's traced sky visibility (filtered) and A the sun's (haze v3, Scene Shadows)
   uint  hazeSealed;                  // 1: no sun or sky reaches the haze (an interior the host reports sealed, or an interior with nothing to measure the light by)
   float hazeDensityScale;            // the composited haze stands for a medium this many times as dense (numosScaleHaze); 1 leaves it
-  uint  padHaze7;
+  // Distance fog (numosApplyDistanceFog): unlit and unshadowed, laid over the haze by the host's composite.
+  float distFogExtinctionPerKm;      // at the ground level; 0: no fog
+  float distFogStartKm;              // clear up to this distance from the camera
+  float distFogScaleHeightKm;        // 0: even in height
+  float distFogMaxOpacity;
+  float distFogTintR;                // on the horizon sky's colour
+  float distFogTintG;
+  float distFogTintB;
+  float distFogBaseAltitudeKm;       // the height the extinction is given at
 
 };
 
