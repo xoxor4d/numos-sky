@@ -201,6 +201,10 @@ NUMOS_SETTING(float, distanceFogBaseHeightMeters, 0.0f, "rtx.atmosphere.distance
   "The distance fog's base, in meters above the ground level. The fog has its full visibility here and thins above it. It has no effect without a height falloff.")
 NUMOS_SETTING(float, distanceFogMaxOpacity, 1.0f, "rtx.atmosphere.distanceFogMaxOpacity", 0.0f, 1.0f, 0,
   "The most the distance fog may hide, from 0 to 1. Below 1 the far scenery stays visible through the fog at any distance.")
+NUMOS_SETTING(float, distanceFogFarOpacity, 1.0f, "rtx.atmosphere.distanceFogFarOpacity", 0.0f, 1.0f, 0,
+  "The opacity the distance fog levels off at far away, from 0 to 1. The fog near the camera builds up as before, and the far scenery keeps this much less than a full cover. 1 lets the fog grow to a full cover. Max opacity scales the result as a whole.")
+NUMOS_SETTING(float, distanceFogCurve, 1.0f, "rtx.atmosphere.distanceFogCurve", 0.25f, 4.0f, 0,
+  "The exponent of the distance fog's build-up with distance. 1 is the plain exponential fog. Above 1 the air near the camera stays clearer and the fog closes in faster towards the visibility distance, below 1 the fog starts nearer and builds up more slowly. The fog at the visibility distance stays the same.")
 NUMOS_SETTING(Vector3, distanceFogColor, Vector3(1.0f, 1.0f, 1.0f), "rtx.atmosphere.distanceFogColor", 0.0f, 4.0f, 0,
   "The distance fog's color, as a tint on the sky's color just above the horizon in the direction of view. White gives the fog the horizon's color, so it follows the time of day. Each channel is from 0 to 4.")
 NUMOS_SETTING(float, fogVisibilityMeters, 0.0f, "rtx.atmosphere.fogVisibilityMeters", 0.0f, NUMOS_NO_MAX, 0,

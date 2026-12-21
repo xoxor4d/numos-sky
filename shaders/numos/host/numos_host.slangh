@@ -1104,7 +1104,20 @@ void numosApplyDistanceFog(
     const float startAboveBaseKm = cameraKm - args.distFogBaseAltitudeKm + dirYUp.y * args.distFogStartKm;
     columnKm = apExponentialColumn(startAboveBaseKm, dirYUp.y, fogLengthKm, args.distFogScaleHeightKm);
   }
-  const float opacity = args.distFogMaxOpacity * (1.0f - exp(-args.distFogExtinctionPerKm * columnKm));
+  // The curve bends the optical depth around the visibility distance's (ln 50, renderer.cpp), which stays as it is.
+  // The fog then levels off at the far opacity, with the build-up near the camera unchanged.
+  const float kVisibilityDepth = 3.912f;
+  float opticalDepth = args.distFogExtinctionPerKm * columnKm;
+  if (args.distFogCurve != 1.0f)
+  {
+    opticalDepth = kVisibilityDepth * pow(opticalDepth / kVisibilityDepth, args.distFogCurve);
+  }
+  const float farOpacity = args.distFogFarOpacity;
+  if (!(farOpacity > 0.0f))
+  {
+    return;
+  }
+  const float opacity = args.distFogMaxOpacity * farOpacity * (1.0f - exp(-opticalDepth / farOpacity));
 
   const float kHorizonLift = 0.05f;
   const vec3 horizonDir = normalize(vec3(dirYUp.x, kHorizonLift, dirYUp.z));

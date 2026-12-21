@@ -280,7 +280,9 @@ static_assert(offsetof(AtmosphereArgs, distFogTintR) == 1768, "AtmosphereArgs::d
 static_assert(offsetof(AtmosphereArgs, distFogTintG) == 1772, "AtmosphereArgs::distFogTintG offset differs from the shader");
 static_assert(offsetof(AtmosphereArgs, distFogTintB) == 1776, "AtmosphereArgs::distFogTintB offset differs from the shader");
 static_assert(offsetof(AtmosphereArgs, distFogBaseAltitudeKm) == 1780, "AtmosphereArgs::distFogBaseAltitudeKm offset differs from the shader");
-static_assert(sizeof(AtmosphereArgs) >= 1784, "AtmosphereArgs is smaller than the shader layout");
+static_assert(offsetof(AtmosphereArgs, distFogFarOpacity) == 1784, "AtmosphereArgs::distFogFarOpacity offset differs from the shader");
+static_assert(offsetof(AtmosphereArgs, distFogCurve) == 1788, "AtmosphereArgs::distFogCurve offset differs from the shader");
+static_assert(sizeof(AtmosphereArgs) >= 1792, "AtmosphereArgs is smaller than the shader layout");
 
 // MoonParams: 12 members, 96 bytes in the shader layout
 static_assert(offsetof(MoonParams, direction) == 0, "MoonParams::direction offset differs from the shader");

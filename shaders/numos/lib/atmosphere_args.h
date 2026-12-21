@@ -499,6 +499,8 @@ struct AtmosphereArgs {
   float distFogTintG;
   float distFogTintB;
   float distFogBaseAltitudeKm;       // the height the extinction is given at
+  float distFogFarOpacity;           // the opacity the fog levels off at, before distFogMaxOpacity; 1: a full cover
+  float distFogCurve;                // exponent on the optical depth, around the visibility distance's; 1: plain exponential
 
 };
 

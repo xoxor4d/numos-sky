@@ -1410,6 +1410,8 @@ AtmosphereArgs Renderer::Impl::getAtmosphereArgs() const {
     args.distFogTintG = std::max(m_settings.distanceFogColor.y, 0.0f);
     args.distFogTintB = std::max(m_settings.distanceFogColor.z, 0.0f);
     args.distFogBaseAltitudeKm = m_settings.distanceFogBaseHeightMeters * 0.001f;
+    args.distFogFarOpacity = std::clamp(m_settings.distanceFogFarOpacity, 0.0f, 1.0f);
+    args.distFogCurve = std::clamp(m_settings.distanceFogCurve, 0.25f, 4.0f);
     args.hazeTestMedium = static_cast<uint32_t>(std::clamp(m_settings.hazeTestMedium, 0, 3));
     args.hazeTestEmissionPerKm = std::max(m_settings.hazeTestEmission, 0.0f);
     args.hazeRefFrame = 0u;  // set per dispatch by dispatchHazeV3
