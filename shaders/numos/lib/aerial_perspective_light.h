@@ -51,7 +51,9 @@ struct AerialPerspectiveLight {
   float nearFadeStretch;
   // The height fog's anisotropy for this light's glow: the light's own, else rtx.atmosphere.fogAnisotropy.
   float fogAnisotropy;
-  float padLight1;
+  // 1 = the scene does not shadow this light's haze (LocalLight::unshadowed). Such a light is no part of the
+  // froxels' local-light visibility, which its glow and in-scatter do not take.
+  float unshadowed;
   float padLight2;
   float padLight3;
 };

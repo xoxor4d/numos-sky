@@ -170,7 +170,8 @@ One participating medium, evaluated identically by both volumes:
     (stops at the emitter surface), estimate `f / p`. Clusters with no lights cost nothing.
     The pick inverts the cluster's luminance CDF with the froxel's own golden-ratio sequence over
     frames instead of an independent random number, so successive frames pick each light in close to
-    its exact share. The lamp glow reads its shadowing (Aux.B) from a filtered copy: the
+    its exact share. A light the scene does not shadow (`LocalLight::unshadowed`) is left out of the pick
+    and of Aux.B, and its light is summed whole. The lamp glow reads its shadowing (Aux.B) from a filtered copy: the
     `aerial_perspective_froxel_filter` pass writes the aux volume into the spare history volume,
     whose history this frame's lighting pass has already read, with B averaged under a tent of
     `aerialPerspectiveLocalLightFilterRadius` froxels (default 1) over the same slice. The lighting
@@ -238,10 +239,13 @@ One participating medium, evaluated identically by both volumes:
     of the cluster's light that reaches the froxel). The local-light visibility filter
     (`aerialPerspectiveLocalLightFilterRadius`) then runs as for legacy. The v3 lit medium (binding
     `HAZE_LIT_LOCAL_VISIBILITY`) multiplies the cluster's closed-form local in-scatter by the filtered
-    B, and the composite's per-pixel glow (`hazeGlow`) multiplies each light's glow by B where the ray
-    passes closest to the light (legacy's `apLocalLightAirlight` reads B per tap; one read per light
-    keeps `composite_sky_provider_haze_check` from compiling 16 s longer) (`FrameOutputs::apFroxelAux`, flag `AtmosphereArgs::hazeLocalShadow`;
-    `numosApplyHaze` takes the aux volume in its full overload). The RGB local in-scatter that the
+    B, and the composite's per-pixel glow (`hazeGlow`) multiplies each of its taps by B, as legacy's
+    `apLocalLightAirlight` does (`FrameOutputs::apFroxelAux`, flag `AtmosphereArgs::hazeLocalShadow`;
+    `numosApplyHaze` takes the aux volume in its full overload). B is one share for all the lights of a
+    froxel: a lamp behind a wall lowers it for the lamps in front too, and that lamp's own in-scatter times B
+    makes up for it. Where the glow takes that lamp over from the froxels, only a B read along the whole ray
+    keeps the sum. One read per light would leave a dark disc in the haze of the lamps in front, around the
+    hidden lamp's place on the screen. The RGB local in-scatter that the
     lighting pass still writes is legacy's and v3 never reads it. The host's light injection stays off
     under v3. One visibility per froxel for the whole cluster is exact when the lights' shares in v3's
     closed form match the luminance weights of the pick; legacy makes the same approximation. Until
@@ -561,14 +565,19 @@ map covering ~100 km) would drop in here unchanged.
   sampling does (`hazeLightTapDistance`, with `nearFadeStretch`) and sum the ray on either side of the empty
   sphere where the fade starts (`hazeLightEmptyChord`), with v3's own tap counts: 4 on either side for the glow,
   `hazeLightTaps` for a froxel segment. The glow carries a faded light in full out to where its fade ends
-  (`hazeGlowCore`) and hands over to the froxels beyond it, since the fade's shell is thinner than a slice. It reads
-  the local-light visibility where the ray enters that sphere, because no froxel inside the fade's start traces the
-  light. `...NearFadeSampling` and `...NearFadeTaps` apply to the legacy haze only.
+  (`hazeGlowCore`) and hands over to the froxels beyond it, since the fade's shell is thinner than a slice. Its taps
+  inside that sphere read the local-light visibility at the sphere's edge on their side of the light, because no
+  froxel inside the fade's start traces the light. `...NearFadeSampling` and `...NearFadeTaps` apply to the legacy
+  haze only.
   The fog anisotropy below applies to the legacy haze only.
 * **Fog anisotropy.** `LocalLight::fogAnisotropy` (with `hasFogAnisotropy`, -0.95 to 0.95) replaces
   `rtx.atmosphere.fogAnisotropy` in the height fog's phase for that light's glow, in the lighting pass and the
   per-pixel glow alike (`aerialPerspectiveLightRadiance`). The sun's and the other lights' are unchanged. A
   higher value gathers a lamp's glow around the lamp as seen from the camera; a lower one spreads it.
+* **Unshadowed.** The scene does not shadow the haze of a light with `LocalLight::unshadowed`, so it reaches through
+  walls while `aerialPerspectiveLocalLightShadows` keeps shadowing the others. The light gets no shadow ray and is no
+  part of the froxels' local-light visibility (Aux.B), which would otherwise rise for the shadowed lights beside it.
+  Its froxel in-scatter and its glow do not take that visibility, in legacy, v3 and the reference alike.
 * **Host injection.** With `FrameInputs::hostLocalLightInjection`, NUMOS publishes
   `FrameOutputs::aerialPerspectiveLightInjection`, a 3D RGBA16F texture laid out exactly like the
   froxel grid. The host writes, at any point in frame N, the phase-weighted incident local-light

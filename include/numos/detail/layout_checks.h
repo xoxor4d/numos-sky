@@ -16,7 +16,7 @@
 
 namespace numos::detail {
 
-// AtmosphereArgs: 263 members, 1784 bytes in the shader layout
+// AtmosphereArgs: 265 members, 1792 bytes in the shader layout
 static_assert(offsetof(AtmosphereArgs, sunDirection) == 0, "AtmosphereArgs::sunDirection offset differs from the shader");
 static_assert(offsetof(AtmosphereArgs, planetRadius) == 12, "AtmosphereArgs::planetRadius offset differs from the shader");
 static_assert(offsetof(AtmosphereArgs, sunIlluminance) == 16, "AtmosphereArgs::sunIlluminance offset differs from the shader");
@@ -365,7 +365,7 @@ static_assert(offsetof(AerialPerspectiveLight, nearFadeSampling) == 84, "AerialP
 static_assert(offsetof(AerialPerspectiveLight, nearFadeTaps) == 88, "AerialPerspectiveLight::nearFadeTaps offset differs from the shader");
 static_assert(offsetof(AerialPerspectiveLight, nearFadeStretch) == 92, "AerialPerspectiveLight::nearFadeStretch offset differs from the shader");
 static_assert(offsetof(AerialPerspectiveLight, fogAnisotropy) == 96, "AerialPerspectiveLight::fogAnisotropy offset differs from the shader");
-static_assert(offsetof(AerialPerspectiveLight, padLight1) == 100, "AerialPerspectiveLight::padLight1 offset differs from the shader");
+static_assert(offsetof(AerialPerspectiveLight, unshadowed) == 100, "AerialPerspectiveLight::unshadowed offset differs from the shader");
 static_assert(offsetof(AerialPerspectiveLight, padLight2) == 104, "AerialPerspectiveLight::padLight2 offset differs from the shader");
 static_assert(offsetof(AerialPerspectiveLight, padLight3) == 108, "AerialPerspectiveLight::padLight3 offset differs from the shader");
 static_assert(sizeof(AerialPerspectiveLight) >= 112, "AerialPerspectiveLight is smaller than the shader layout");

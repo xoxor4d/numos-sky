@@ -1077,6 +1077,7 @@ static ScaledFrame renderScaledScene(float k) {
   lamps[1].position = camera + Vector3(-60.0f, 5.0f, 900.0f) * k;
   lamps[1].radiance = Vector3(2e4f, 2e4f, 2e4f);
   lamps[1].dimensions = Vector2(4.0f * k, 1.0f * k);
+  lamps[1].unshadowed = true;
   // Ground 300 units below the camera, with roofs 40 units above it on every fourth point. All inside
   // one ground cell (cells are 20000 units at k = 1), so no point can change cell under the scaling.
   // The ground is never taken above the camera's feet, an eye height of 1.7 true metres (17 units here)
@@ -1189,6 +1190,9 @@ static void testWorldScaleInvariance() {
     CHECK(nearlyEqual(Vector3(la.radiance.x, la.radiance.y, la.radiance.z),
                       Vector3(lb.radiance.x, lb.radiance.y, lb.radiance.z)));
   }
+  // Of the three only the second lamp is unshadowed.
+  CHECK(std::count_if(full.apLights.begin(), full.apLights.end(),
+                      [](const AerialPerspectiveLight& l) { return l.unshadowed == 1.0f; }) == 1);
 }
 
 // The automatic ground level's field (src/ground_field.h): a low quantile sees past roofs and past a

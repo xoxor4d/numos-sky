@@ -13,7 +13,8 @@
 //   * one environment ray, alternating per froxel and frame between the sun (scene visibility of
 //     the sun) and the sky (a cosine-distributed upper-hemisphere ray: how much sky the point sees),
 //     or the sky every frame while the sun is below the horizon;
-//   * one local light from the froxel's cull cluster, picked by unshadowed luminance, with one shadow ray;
+//   * one local light from the froxel's cull cluster, picked by unshadowed luminance, with one shadow ray
+//     (lights the scene does not shadow, LocalLight::unshadowed, are summed whole instead);
 //   * the host's local-light injection, if it supplies one.
 // Only lighting is stored, never the medium: cloud shadow, sun transmittance, phase and density are
 // smooth and analytic and are applied every frame by the integration pass, so they never lag.
@@ -473,7 +474,7 @@ void main(uint3 froxel : SV_DispatchThreadID) {
   // ---- local lights: one pick from the cluster, one shadow ray ----
   vec3 localSample = vec3(0.0f);
   // The pick follows each light's unshadowed luminance, so the picked light's visibility
-  // alone is an unbiased sample of the luminance-weighted visibility of the whole cluster.
+  // alone is an unbiased sample of the luminance-weighted visibility of the cluster's shadowed lights.
   float localVisibility = age < 1.0f ? 1.0f : previousAux.b;
   bool localSampled = false;
   if (args.apLocalLightCount != 0u) {
@@ -488,12 +489,20 @@ void main(uint3 froxel : SV_DispatchThreadID) {
       float lightWeights[AERIAL_PERSPECTIVE_MAX_LIGHTS_PER_CLUSTER];
       float weightSum = 0.0f;
       for (uint slot = 0u; slot < count; ++slot) {
-        const uint lightIndex = aerialPerspectiveLightClusters[clusterOffset + 1u + slot];
-        const vec3 radiance = aerialPerspectiveLightRadiance(aerialPerspectiveLights[lightIndex], samplePos,
-                                                             viewDirWorld, phaseMix, args);
+        const AerialPerspectiveLight light = aerialPerspectiveLights[aerialPerspectiveLightClusters[clusterOffset + 1u + slot]];
+        const vec3 radiance = aerialPerspectiveLightRadiance(light, samplePos, viewDirWorld, phaseMix, args);
         const float w = dot(radiance, vec3(0.2126f, 0.7152f, 0.0722f));
-        lightWeights[slot] = w > 0.0f ? w : 0.0f;
-        weightSum += lightWeights[slot];
+        lightWeights[slot] = 0.0f;
+        if (!(w > 0.0f)) {
+          continue;
+        }
+        // Needs no ray, and as a pick it would lift the visibility the other lights take.
+        if (light.unshadowed > 0.0f) {
+          localSample += radiance;
+          continue;
+        }
+        lightWeights[slot] = w;
+        weightSum += w;
       }
       vec3 chosenRadiance = vec3(0.0f);
       float chosenWeight = 0.0f;
@@ -535,7 +544,7 @@ void main(uint3 froxel : SV_DispatchThreadID) {
           }
         }
 #endif
-        localSample = chosenRadiance * (weightSum / chosenWeight) * visible;
+        localSample += chosenRadiance * (weightSum / chosenWeight) * visible;
         localVisibility = age < 1.0f ? visible : lerp(localVisibility, visible, weight);
         localSampled = true;
       }

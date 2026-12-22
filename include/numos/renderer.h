@@ -86,6 +86,9 @@ struct LocalLight {
   // takes rtx.atmosphere.fogAnisotropy.
   bool    hasFogAnisotropy = false;
   float   fogAnisotropy = 0.0f;
+  // The scene does not shadow this light's haze: it reaches through walls, whatever
+  // rtx.atmosphere.aerialPerspectiveLocalLightShadows says. The other lights keep their shadows.
+  bool    unshadowed = false;
 };
 
 // Where a magnifier lens sits in one frame (Lens). Render space, world units.

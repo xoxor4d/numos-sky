@@ -11,7 +11,8 @@
 // still. At every step:
 //   * the sun, through a shadow ray (hazeReferenceShadows) and the medium's closed-form column;
 //   * the sky, through one uniformly sampled direction with its own shadow ray and fog column;
-//   * every local light whose reach covers the point, each through its own shadow ray, with the host's
+//   * every local light whose reach covers the point, each through its own shadow ray (none for a light the
+//     scene does not shadow, LocalLight::unshadowed), with the host's
 //     shaping at the finest mip;
 //   * the light scattered more than once in the fog: a random walk (delta tracking against the fog's
 //     majorant) with the same two estimates at every scattering event, up to hazeReferenceMaxBounces
@@ -158,7 +159,8 @@ vec3 hazeRefDirect(HazeMedium m, vec3 worldPos, vec3 viewDirYUp, bool fogOnly, A
       continue;
     }
     const float distance = length(light.position - worldPos);
-    if (hazeRefFirstHit(worldPos, toLightDir, max(distance - light.equivalentRadius, 0.0f)) >= 0.0f) {
+    if (!(light.unshadowed > 0.0f)
+        && hazeRefFirstHit(worldPos, toLightDir, max(distance - light.equivalentRadius, 0.0f)) >= 0.0f) {
       continue;
     }
     // Through the mean fog between the light and the point; the walk adds the higher orders.

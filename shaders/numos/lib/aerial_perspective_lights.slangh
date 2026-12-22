@@ -169,7 +169,7 @@ vec3 apLocalLightAirlightTap(AerialPerspectiveLight light, Texture3D<float4> fro
   }
   // Not past the slice holding the pixel's surface (endWorld): the froxel behind it describes
   // other rays' air, moved in front of their own surfaces.
-  const float visibility = froxelAux.SampleLevel(volumeSampler,
+  const float visibility = light.unshadowed > 0.0f ? 1.0f : froxelAux.SampleLevel(volumeSampler,
     vec3(screenUv, apFroxelSliceCoordBefore(t * forwardPerDistance, endWorld * forwardPerDistance, args)), 0).b;
   return radiance * (m.atmosphere.scattering + m.fogScattering) * apNearTransmittance(dirYUp, t, args)
        * (visibility * numosWorldToAirKm(lengthWorld, args));

@@ -82,6 +82,7 @@ Texture3D<float4> sunVisibility;
 // The scene's visibility of the froxel's local lights, in B: the share of the cluster's unshadowed light
 // (weighted by each light's brightness at the froxel) that its shadow rays found unblocked, one ray a frame
 // over the froxel's history (aerial_perspective_froxel_lighting), after the local-light visibility filter.
+// Lights the scene does not shadow (LocalLight::unshadowed) are no part of it.
 // The composite's per-pixel glow reads the same volume. Read only while args.apLocalLightShadows is set,
 // which the host clears when it did not trace this frame.
 // In R the share of the sky the froxel sees (a cosine-weighted kilometer ray on its sky turns, over its
@@ -152,6 +153,7 @@ void main(uint3 froxel : SV_DispatchThreadID) {
     const uint count = min(lightClusters[clusterOffset], AERIAL_PERSPECTIVE_MAX_LIGHTS_PER_CLUSTER);
     const float footprint = hazeFroxelWidthAt(0.5f * (a + b), args);
     vec3 local = vec3(0.0f);
+    vec3 localUnshadowed = vec3(0.0f);
     for (uint slot = 0u; slot < count; ++slot) {
       const uint index = lightClusters[clusterOffset + 1u + slot];
       const AerialPerspectiveLight light = lights[index];
@@ -165,18 +167,24 @@ void main(uint3 froxel : SV_DispatchThreadID) {
         }
       }
       if (weight > 0.0f) {
-        local += weight * hazeLightSegment(light, args.cameraPosition, dirWorld, a, b, m, args.hazeLightTaps, footprint,
-                                           shapingAtlas, shapingSampler, args);
+        const vec3 inScatter = weight * hazeLightSegment(light, args.cameraPosition, dirWorld, a, b, m, args.hazeLightTaps,
+                                                         footprint, shapingAtlas, shapingSampler, args);
+        if (light.unshadowed > 0.0f) {
+          localUnshadowed += inScatter;
+        } else {
+          local += inScatter;
+        }
       }
     }
     // Local Light Shadows: walls, floors and furniture between the froxel and its lamps take their light, as
     // in the legacy near field. One visibility for the cluster, weighted by the lights' brightness, so the
     // sum stays exact when the lights' shares match the weights the lighting pass picked them by.
+    // A light the scene does not shadow (LocalLight::unshadowed) keeps all of its light.
     if (args.apLocalLightShadows != 0u) {
       local *= saturate(localVisibility.Load(int4(froxel, 0)).b);
     }
     // The slice's mean source: what the integration multiplies by the slice's optical depth.
-    source += local / max(numosWorldToAirKm(b - a, args), 1e-9f);
+    source += (local + localUnshadowed) / max(numosWorldToAirKm(b - a, args), 1e-9f);
   }
   vec3 encoded = hazeEncodeSource(source, m);
   if (!all(isfinite(encoded))) {
